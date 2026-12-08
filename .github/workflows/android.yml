@@ -52,14 +52,42 @@ jobs:
           npx --yes @capacitor/assets@4 generate --android --assetPath assets
           npx cap sync android
 
+      # misma clave de depuración en cada compilación: el APK nuevo se instala encima del anterior
+      - name: Usar la clave de firma fija
+        run: |
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          // RevisorHTML: firmar siempre con android-keystore/debug.keystore
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile rootProject.file('../android-keystore/debug.keystore')
+                      storeType 'pkcs12'
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+              buildTypes {
+                  debug { signingConfig signingConfigs.debug }
+              }
+          }
+          GRADLE
+
       - name: Compilar APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Renombrar APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk RevisorHTML.apk
+      - name: Renombrar APK y comprobar la firma
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk RevisorHTML.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs RevisorHTML.apk | tee firma.txt
+          ESPERADA=$(keytool -exportcert -alias androiddebugkey -keystore android-keystore/debug.keystore -storepass android | sha256sum | cut -d' ' -f1)
+          echo "Huella esperada: $ESPERADA"
+          grep -q "$ESPERADA" firma.txt
 
       - name: Publicar APK como artefacto
         uses: actions/upload-artifact@v4
