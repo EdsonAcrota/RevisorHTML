@@ -40,6 +40,10 @@ async function frameOf(page) {
 
 async function run(name, contextOpts, mobile) {
   const browser = await chromium.launch();
+  try { return await steps(browser, name, contextOpts, mobile); } finally { await browser.close(); }
+}
+
+async function steps(browser, name, contextOpts, mobile) {
   const ctx = await browser.newContext({ ...contextOpts, acceptDownloads: true });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await ctx.newPage();
@@ -56,13 +60,14 @@ async function run(name, contextOpts, mobile) {
   await page.click('#btnComment');
   await page.fill('#editorText', 'Aclarar de dónde viene el grano');
   await page.click('#editorOk');
-  assert.strictEqual(await frame.locator('rv-mark').count() > 0, true, 'resaltado creado');
+  await frame.waitForSelector('rv-mark', { timeout: 5000 }); // resaltado creado
 
   // 2) pin
   await page.click('#btnPin');
   await frame.click('#menu h2');
   await page.fill('#editorText', 'Poner una foto del menú');
   await page.click('#editorOk');
+  await frame.waitForSelector('rv-pin', { timeout: 5000 });
   await page.click('#btnPin');
   assert.strictEqual(await frame.locator('rv-pin').count(), 1, 'pin creado');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-1-marcas.png` });
@@ -104,7 +109,7 @@ async function run(name, contextOpts, mobile) {
 
   // 6) copiar para IA
   await page.click('#btnCopy');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => navigator.clipboard.readText().then(t => t.startsWith('Lee')), null, { timeout: 5000 });
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   assert.ok(clip.startsWith('Lee estos comentarios de revisión sobre mi HTML y dame tu opinión.'), clip.slice(0, 80));
   assert.ok(clip.includes('> tuesta su propio grano'));
@@ -119,7 +124,6 @@ async function run(name, contextOpts, mobile) {
   }
 
   assert.deepStrictEqual(errors, [], 'sin errores JS');
-  await browser.close();
   return clip;
 }
 
