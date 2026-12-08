@@ -115,7 +115,19 @@ async function steps(browser, name, contextOpts, mobile) {
   assert.ok(clip.includes('> tuesta su propio grano'));
   assert.ok(clip.includes('Poner una foto del menú'));
 
-  // 7) panel / ir al comentario
+  // 7) índice interno: el enlace #contacto desplaza el documento
+  await frame.evaluate(() => { document.body.style.paddingBottom = '2000px'; window.scrollTo(0, 0); });
+  await frame.click('nav a[href="#contacto"]');
+  // (el iframe no permite scripts propios, así que se consulta desde aquí)
+  let top = Infinity;
+  for (let i = 0; i < 50 && top >= 60; i++) {
+    await page.waitForTimeout(100);
+    top = await frame.evaluate(() => document.getElementById('contacto').getBoundingClientRect().top);
+  }
+  assert.ok(top < 60, 'el índice lleva a #contacto (top=' + top + ')');
+  assert.strictEqual(frame.url(), 'about:srcdoc', 'no navega fuera del documento');
+
+  // 8) panel / ir al comentario
   if (mobile) await page.click('#btnPanel');
   await page.click('#list li:nth-child(2) .text');
   if (SHOTS) {

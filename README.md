@@ -43,6 +43,16 @@ Notas:
 - Como app instalable (PWA, funciona sin internet): sírvela por http(s), por ejemplo `npm start` y entra a `http://localhost:8080`.
   En Chrome/Edge aparece "Instalar RevisorHTML". Publicada en un hosting con https (GitHub Pages, Netlify…) también se instala desde el celular.
 
+## Web en GitHub Pages
+
+El workflow `.github/workflows/pages.yml` publica `www/` como sitio web en
+`https://edsonacrota.github.io/RevisorHTML/` (se instala como app desde el navegador del celular o la PC).
+
+1. Settings → Pages → Source: **GitHub Actions** (una sola vez).
+2. Cada push a `main` publica la web (o lánzalo a mano en Actions → "Web en GitHub Pages").
+
+En un repositorio privado, Pages solo está disponible con un plan de pago de GitHub.
+
 ## APK para Android
 
 Cada push compila un APK de prueba (debug) con GitHub Actions y lo publica en **Releases**.

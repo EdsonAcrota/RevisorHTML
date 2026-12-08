@@ -217,11 +217,27 @@
     }
     var mark = t.closest && t.closest('rv-mark');
     var link = t.closest && t.closest('a[href]');
-    if (link) { e.preventDefault(); if (!mark) toast('Los enlaces están desactivados durante la revisión.'); }
+    if (link) {
+      e.preventDefault();
+      // enlaces internos (#seccion): moverse dentro del documento
+      if (!mark && !goToAnchor(link)) toast('Los enlaces externos están desactivados durante la revisión.');
+    }
     if (mark) {
       var sel = state.fdoc.getSelection();
       if (!sel || sel.isCollapsed) selectComment(mark.getAttribute('data-rv'), { openPanel: true });
     }
+  }
+
+  /** Si el enlace apunta a un ancla del mismo documento, se desplaza hasta ella. */
+  function goToAnchor(link) {
+    var href = link.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return false;
+    var doc = state.fdoc, id = href.slice(1);
+    try { id = decodeURIComponent(id); } catch (err) { /* se usa tal cual */ }
+    var target = id ? (doc.getElementById(id) || doc.getElementsByName(id)[0]) : doc.body;
+    if (!target) { toast('No se encontró la sección "' + id + '" en el documento.'); return true; }
+    target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return true;
   }
 
   var hoverEl = null;

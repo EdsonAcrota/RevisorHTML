@@ -1,5 +1,5 @@
 /* Service worker: guarda la app para usarla sin internet. */
-var CACHE = 'revisorhtml-v1';
+var CACHE = 'revisorhtml-v2';
 var FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/vendor/capacitor.js', 'js/anchor.js', 'js/review.js', 'js/sample.js', 'js/app.js',
