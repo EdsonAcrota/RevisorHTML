@@ -1,0 +1,84 @@
+name: APK Android
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  web-tests:
+    name: Pruebas de la web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: npm test
+
+  apk:
+    name: Compilar APK debug
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # el runner ya trae el Android SDK; solo aceptamos las licencias
+      - name: Aceptar licencias del Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Crear proyecto Android con Capacitor
+        run: |
+          npx cap add android
+          npx --yes @capacitor/assets@4 generate --android --assetPath assets
+          npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renombrar APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk RevisorHTML.apk
+
+      - name: Publicar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: RevisorHTML-apk
+          path: RevisorHTML.apk
+          if-no-files-found: error
+
+      # Publica el APK en Releases para descargarlo directo desde el celular:
+      # https://github.com/<dueño>/<repo>/releases/latest/download/RevisorHTML.apk
+      - name: Publicar APK en Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: RevisorHTML APK ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: RevisorHTML.apk
+          body: |
+            APK de prueba compilado desde `${{ github.ref_name }}` (${{ github.sha }}).
+            Descárgalo en el celular, ábrelo y permite instalar apps de origen desconocido.

@@ -1,0 +1,8 @@
+{
+  "appId": "com.edsonacrota.revisorhtml",
+  "appName": "RevisorHTML",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

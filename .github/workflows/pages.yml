@@ -1,0 +1,35 @@
+name: Web en GitHub Pages
+
+# Publica la carpeta www/ como sitio web.
+# Requiere activar Pages una vez: Settings → Pages → Source: "GitHub Actions".
+# En repositorios privados, Pages necesita un plan de pago; por eso en push solo
+# se ejecuta si el repositorio es público (a mano se puede lanzar siempre).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - id: deployment
+        uses: actions/deploy-pages@v4

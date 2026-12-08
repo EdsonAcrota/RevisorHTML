@@ -1,0 +1,23 @@
+{
+  "name": "revisorhtml",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Revisa archivos HTML: marca texto o elementos, coméntalos y exporta la revisión para una IA.",
+  "scripts": {
+    "start": "npx --yes http-server www -p 8080 -c-1",
+    "test": "node tests/review.test.js && node tests/e2e.test.js",
+    "android:add": "npx cap add android",
+    "android:sync": "npx cap sync android",
+    "android:icons": "npx --yes @capacitor/assets@4 generate --android --assetPath assets"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/clipboard": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}
