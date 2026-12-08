@@ -52,7 +52,7 @@ Cada push compila un APK de prueba (debug) con GitHub Actions:
 3. Pásalo al celular y ábrelo. Android pedirá permitir "instalar apps desconocidas" para el navegador o el gestor de archivos; acéptalo.
 4. En la app, "📂 Abrir" usa el selector de archivos de Android, "💾 Exportar JSON" abre el menú de compartir (Guardar en Drive, Archivos, WhatsApp…) y "🤖 Copiar para IA" copia al portapapeles.
 
-Compilarlo en tu PC (requiere Node 22, JDK 21 y Android SDK):
+Compilarlo en tu PC (requiere Node 24, JDK 21 y Android SDK):
 
 ```bash
 npm ci
