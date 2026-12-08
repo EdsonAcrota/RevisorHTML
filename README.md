@@ -1,6 +1,6 @@
 # RevisorHTML
 
-Abre un archivo `.html`, marca texto o elementos, coméntalos y envía la revisión a Claude u otra IA.
+Abre un archivo `.html` o Markdown (`.md`), marca texto o elementos, coméntalos y envía la revisión a Claude u otra IA.
 Funciona en PC y celular, sin servidor y sin cuentas: los archivos no salen de tu dispositivo.
 
 ## Cómo se usa
@@ -12,6 +12,14 @@ Funciona en PC y celular, sin servidor y sin cuentas: los archivos no salen de t
 5. **🤖 Copiar para IA**: copia la revisión como texto Markdown, listo para pegar en Claude, ChatGPT u otra IA. Empieza con
    "Lee estos comentarios de revisión sobre mi HTML y dame tu opinión." y lista cada comentario con su fragmento, ubicación (selector CSS) y contexto.
 6. **💾 Exportar JSON / 📥 Importar**: guarda la revisión en un archivo `.revision.json` y vuelve a cargarla después (o en otro dispositivo).
+
+### Archivos Markdown (`.md`)
+
+- Se ven como en GitHub: encabezados, tablas, listas, casillas de tareas, imágenes, enlaces y código con colores.
+- Las ecuaciones LaTeX se dibujan con KaTeX: en línea con `$...$` o `\(...\)`, en bloque con `$$...$$`, `\[...\]` o un bloque ` ```math `. Funciona sin internet.
+- Con **📍 Pin** sobre una ecuación, el pin marca la ecuación completa.
+- Cada comentario guarda también el **Markdown fuente** del fragmento (con el LaTeX original, por ejemplo `$Q = C i A$`) y sus líneas en el archivo. Aparece en el panel, en el JSON (`fuente`, `lineas`) y en "Copiar para IA".
+- "Ejemplo Markdown" abre `ejemplos/ejemplo.md`.
 
 La revisión se guarda sola en el navegador, por nombre de archivo. Si recargas la página, el último archivo y sus comentarios siguen ahí.
 
@@ -77,5 +85,6 @@ cd android && ./gradlew assembleDebug   # APK en android/app/build/outputs/apk/d
 
 ## Desarrollo
 
-- `www/`: la app (HTML, CSS y JS sin compilación). `js/anchor.js` ubica las marcas, `js/review.js` guarda, exporta y arma el texto para IA, `js/app.js` es la interfaz.
+- `www/`: la app (HTML, CSS y JS sin compilación). `js/anchor.js` ubica las marcas, `js/review.js` guarda, exporta y arma el texto para IA, `js/app.js` es la interfaz y `js/markdown.js` convierte los `.md` y recupera su fuente.
+- `www/vendor/`: copias locales de marked 18.4.1, KaTeX 0.19.1 (solo fuentes `.woff2`) y highlight.js 11.12.0, para que todo funcione sin internet. Si agregas archivos aquí, súmalos a la lista de `www/sw.js`.
 - `npm test`: pruebas del modelo y de punta a punta en PC y celular emulado (necesita `npm i --no-save playwright`).

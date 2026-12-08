@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var A = window.RVAnchor, R = window.RVReview;
+  var A = window.RVAnchor, R = window.RVReview, MD = window.RVMarkdown;
   var $ = function (id) { return document.getElementById(id); };
 
   var Cap = window.Capacitor;
@@ -31,7 +31,8 @@
     'html.rv-pinmode .rv-hover{outline:2px dashed #d32f2f!important;outline-offset:1px}';
 
   var state = {
-    doc: null,        // { name, html, hash }
+    doc: null,        // { name, html, hash }  (en .md, html guarda el Markdown fuente)
+    md: null,         // modelo del Markdown renderizado: { html, source, blocks }
     comments: [],
     pinMode: false,
     activeId: null,
@@ -81,6 +82,12 @@
   function openDoc(doc) {
     var h = R.hash(doc.html);
     state.doc = { name: doc.name, html: doc.html, hash: h };
+    state.md = null;
+    if (MD.isMarkdownName(doc.name)) {
+      try { state.md = MD.render(doc.html, doc.name); } catch (err) {
+        state.md = { html: '<p>No se pudo mostrar este Markdown: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</p>', source: doc.html, blocks: [] };
+      }
+    }
     var saved = R.loadReview(doc.name);
     state.comments = saved && Array.isArray(saved.comments) ? saved.comments : [];
     state.activeId = null;
@@ -101,8 +108,11 @@
   function loadFrame(scrollY) {
     state.fdoc = null;
     el.frame.onload = function () { setupFrame(scrollY || 0); };
-    el.frame.srcdoc = state.doc.html;
+    el.frame.srcdoc = frameHTML();
   }
+
+  /** HTML que se muestra en el iframe: el archivo tal cual, o el Markdown ya convertido. */
+  function frameHTML() { return state.md ? state.md.html : state.doc.html; }
 
   function reloadKeepingScroll() {
     var y = 0;
@@ -121,8 +131,8 @@
 
   function openFile(file) {
     if (!file) return;
-    if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') {
-      if (!confirm('"' + file.name + '" no parece un archivo HTML. ¿Abrirlo de todas formas?')) return;
+    if (!/\.html?$/i.test(file.name) && file.type !== 'text/html' && !MD.isMarkdownName(file.name)) {
+      if (!confirm('"' + file.name + '" no parece un archivo HTML ni Markdown. ¿Abrirlo de todas formas?')) return;
     }
     readFile(file).then(function (html) { openDoc({ name: file.name, html: html }); })
       .catch(function () { toast('No se pudo leer el archivo.'); });
@@ -211,7 +221,7 @@
     if (pin) { e.preventDefault(); e.stopPropagation(); selectComment(pin.getAttribute('data-rv'), { openPanel: true }); return; }
     if (state.pinMode) {
       e.preventDefault(); e.stopPropagation();
-      var target = A.realElement(t);
+      var target = pinTarget(t);
       if (target && target !== state.fdoc.documentElement) addPin(target, e.clientX, e.clientY);
       return;
     }
@@ -240,10 +250,17 @@
     return true;
   }
 
+  /** Elemento que recibe el pin. En Markdown, una ecuación se marca completa. */
+  function pinTarget(node) {
+    var t = A.realElement(node);
+    if (state.md && t) { var m = MD.mathOf(t); if (m) return m; }
+    return t;
+  }
+
   var hoverEl = null;
   function onFrameHover(e) {
     if (!state.pinMode) return;
-    var t = A.realElement(e.target);
+    var t = pinTarget(e.target);
     if (hoverEl && hoverEl !== t) hoverEl.classList.remove('rv-hover');
     hoverEl = t; if (t && t.classList) t.classList.add('rv-hover');
   }
@@ -281,6 +298,7 @@
     var r = state.lastRange;
     if (!r || !state.fdoc || !r.toString().trim()) { toast('Primero selecciona texto en el documento.'); return; }
     var d = A.describeRange(r);
+    var src = state.md ? MD.sourceForRange(state.md, r) : null;
     el.btnComment.hidden = true;
     editor('Comentar texto', '“' + A.squash(d.texto) + '”').then(function (text) {
       if (text === null) return;
@@ -288,6 +306,7 @@
         id: R.newId(), tipo: 'texto', texto: d.texto, selector: d.selector, anclaje: d.anclaje,
         contexto: d.contexto, comentario: text, creado: new Date().toISOString()
       };
+      if (src) { c.fuente = src.fuente; c.lineas = src.lineas; }
       var range = A.findRange(state.fdoc, c);
       c._marks = range ? A.highlight(range, c.id) : [];
       c._ok = c._marks.length > 0;
@@ -302,12 +321,16 @@
 
   function addPin(target, x, y) {
     var d = A.describePin(target, x, y);
-    editor('Comentar elemento', d.elemento).then(function (text) {
+    var src = state.md ? MD.sourceForElement(state.md, target) : null;
+    var isMath = !!(state.md && MD.mathOf(target) === target);
+    if (isMath) d.elemento = d.elemento.replace(/^<[\w-]+>/, '<ecuación>');
+    editor(isMath ? 'Comentar ecuación' : 'Comentar elemento', d.elemento).then(function (text) {
       if (text === null) return;
       var c = {
         id: R.newId(), tipo: 'pin', elemento: d.elemento, selector: d.selector, anclaje: d.anclaje,
         contexto: d.contexto, comentario: text, creado: new Date().toISOString()
       };
+      if (src) { c.fuente = src.fuente; c.lineas = src.lineas; }
       c._el = A.query(state.fdoc, c.selector) || target;
       c._ok = true;
       makePin(c);
@@ -366,7 +389,14 @@
         bt.dataset.act = b[0]; bt.textContent = b[1];
         acts.appendChild(bt);
       });
-      li.appendChild(head); li.appendChild(q); li.appendChild(p); li.appendChild(acts);
+      li.appendChild(head); li.appendChild(q);
+      if (c.fuente) {
+        var src = document.createElement('pre'); src.className = 'src';
+        src.title = 'Markdown fuente' + (c.lineas ? ' (línea ' + c.lineas.desde + (c.lineas.hasta !== c.lineas.desde ? '–' + c.lineas.hasta : '') + ')' : '');
+        src.textContent = c.fuente.length > 300 ? c.fuente.slice(0, 300) + '…' : c.fuente;
+        li.appendChild(src);
+      }
+      li.appendChild(p); li.appendChild(acts);
       el.list.appendChild(li);
     });
   }
@@ -423,12 +453,12 @@
 
   // ---------------- exportar / importar / copiar ----------------
   function needDoc() {
-    if (!state.doc) { toast('Primero abre un archivo HTML.'); return false; }
+    if (!state.doc) { toast('Primero abre un archivo HTML o Markdown.'); return false; }
     return true;
   }
 
   function exportName() {
-    return state.doc.name.replace(/\.html?$/i, '') + '.revision.json';
+    return state.doc.name.replace(/\.(html?|md|markdown|mdown|mkdn?|mdx)$/i, '') + '.revision.json';
   }
 
   function exportJSON() {
@@ -461,7 +491,7 @@
       try { data = R.fromJSON(text); } catch (err) { toast(err.message, 4000); return; }
       if (!state.doc) {
         R.saveReview(data.archivo, { archivo: data.archivo, hash: data.hash, comments: data.comments });
-        toast('Revisión de "' + data.archivo + '" importada. Ahora abre ese archivo HTML.', 4500);
+        toast('Revisión de "' + data.archivo + '" importada. Ahora abre ese archivo.', 4500);
         return;
       }
       if (data.archivo && data.archivo !== state.doc.name &&
@@ -475,7 +505,7 @@
         var lost = state.comments.filter(function (c) { return !c._ok; }).length;
         toast(data.comments.length + ' comentarios importados' + (lost ? ' (' + lost + ' sin ubicar)' : ''), 3500);
       };
-      el.frame.srcdoc = state.doc.html;
+      el.frame.srcdoc = frameHTML();
     }).catch(function () { toast('No se pudo leer el archivo.'); });
   }
 
@@ -515,6 +545,7 @@
   $('btnOpen2').onclick = pickFile;
   $('fileInput').onchange = function (e) { openFile(e.target.files[0]); };
   $('btnSample').onclick = function () { openDoc(window.RV_SAMPLE); };
+  $('btnSampleMd').onclick = function () { openDoc(window.RV_SAMPLE_MD); };
   $('btnImport').onclick = function () { $('jsonInput').value = ''; $('jsonInput').click(); };
   $('jsonInput').onchange = function (e) { importJSON(e.target.files[0]); };
   $('btnExport').onclick = exportJSON;
@@ -537,7 +568,7 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && state.pinMode) setPinMode(false); });
 
-  // arrastrar y soltar un .html (PC)
+  // arrastrar y soltar un .html o .md (PC)
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
   document.addEventListener('drop', function (e) {
     e.preventDefault();
@@ -546,7 +577,7 @@
     if (/\.json$/i.test(f.name)) importJSON(f); else openFile(f);
   });
 
-  // PWA instalada: abrir archivos .html desde el sistema (file_handlers)
+  // PWA instalada: abrir archivos .html o .md desde el sistema (file_handlers)
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(function (params) {
       if (params.files && params.files.length) params.files[0].getFile().then(openFile);

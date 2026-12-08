@@ -7,7 +7,7 @@ const path = require('path');
 const { chromium, devices } = require('playwright');
 
 const ROOT = path.join(__dirname, '..', 'www');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const SHOTS = process.env.SHOTS;
 
 function serve() {
@@ -139,6 +139,150 @@ async function steps(browser, name, contextOpts, mobile) {
   return clip;
 }
 
+// ---------- Markdown ----------
+async function selectBetween(frame, selector, from, to) {
+  await frame.evaluate(([sel, a, b]) => {
+    const el = document.querySelector(sel);
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const r = document.createRange(); let n, start = false;
+    while ((n = w.nextNode())) {
+      if (!start) { const i = n.data.indexOf(a); if (i >= 0) { r.setStart(n, i); start = true; } }
+      if (start) { const j = n.data.indexOf(b); if (j >= 0) { r.setEnd(n, j + b.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } }
+    }
+    throw new Error('texto no encontrado');
+  }, [selector, from, to]);
+}
+
+async function runMd(name, contextOpts, mobile) {
+  const browser = await chromium.launch();
+  try { return await stepsMd(browser, name, contextOpts, mobile); } finally { await browser.close(); }
+}
+
+async function stepsMd(browser, name, contextOpts, mobile) {
+  const ctx = await browser.newContext({ ...contextOpts, acceptDownloads: true });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  page.on('dialog', d => d.accept());
+  await page.goto(BASE);
+  await page.click('#btnSampleMd');
+  let frame = await frameOf(page);
+
+  // se ve como Markdown: tabla, código resaltado, ecuaciones y casillas
+  const info = await frame.evaluate(() => ({
+    tablas: document.querySelectorAll('table').length,
+    codigo: document.querySelectorAll('pre code.language-python .hljs-keyword, pre code.language-python .hljs-built_in').length,
+    ecuaciones: document.querySelectorAll('.rv-math .katex').length,
+    bloques: document.querySelectorAll('.rv-math-display').length,
+    casillas: document.querySelectorAll('input[type=checkbox]').length,
+    fuente: document.fonts.check('16px KaTeX_Main')
+  }));
+  assert.strictEqual(info.tablas, 1, 'tabla');
+  assert.ok(info.codigo > 0, 'código resaltado');
+  assert.ok(info.ecuaciones >= 6, 'ecuaciones: ' + info.ecuaciones);
+  assert.strictEqual(info.bloques, 2, 'ecuaciones en bloque ($$ y \\[)');
+  assert.strictEqual(info.casillas, 3, 'casillas de tareas');
+
+  // 1) comentario de texto que incluye una ecuación en línea
+  await selectBetween(frame, 'body', 'calcula con', 'donde');
+  await page.waitForSelector('#btnComment:not([hidden])');
+  await page.click('#btnComment');
+  await page.fill('#editorText', 'Explicar las unidades');
+  await page.click('#editorOk');
+  await frame.waitForSelector('rv-mark', { timeout: 5000 });
+
+  // 2) pin sobre una ecuación en línea: se marca la ecuación completa
+  await page.click('#btnPin');
+  await frame.click('#ecuacion-2 .katex');
+  assert.match(await page.textContent('#editorTitle'), /ecuación/);
+  await page.fill('#editorText', '¿C depende del material?');
+  await page.click('#editorOk');
+  await frame.waitForSelector('rv-pin', { timeout: 5000 });
+  // 3) pin sobre una ecuación en bloque
+  await frame.click('.rv-math-display .katex-display');
+  await page.fill('#editorText', 'Revisar el factor 3.6');
+  await page.click('#editorOk');
+  await page.click('#btnPin');
+  assert.strictEqual(await frame.locator('rv-pin').count(), 2, 'pines creados');
+  let st = await page.evaluate(() => window.RevisorHTML.state.comments.map(c => ({ tipo: c.tipo, selector: c.selector, fuente: c.fuente, lineas: c.lineas, texto: c.texto })));
+  assert.ok(st[0].fuente.includes('$Q = C i A$'), 'fuente del texto: ' + st[0].fuente);
+  assert.ok(st[0].fuente.startsWith('calcula con'), st[0].fuente);
+  assert.strictEqual(st[0].lineas.desde, 7);
+  assert.strictEqual(st[1].fuente, '$C$');
+  assert.strictEqual(st[1].selector, '#ecuacion-2');
+  assert.ok(st[2].fuente.startsWith('$$\nQ = \\frac{C \\, i \\, A}{3.6}'), st[2].fuente);
+  assert.deepStrictEqual(st[2].lineas, { desde: 11, hasta: 13 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-md-1-marcas.png` });
+
+  // 4) recargar y seguir ahí
+  await page.reload();
+  frame = await frameOf(page);
+  await frame.waitForSelector('rv-pin');
+  assert.strictEqual(await page.locator('#list li').count(), 3, 'comentarios tras recargar');
+  assert.strictEqual(await frame.locator('rv-pin').count(), 2, 'pines tras recargar');
+  assert.ok((await frame.locator('rv-mark').count()) > 0, 'marca tras recargar');
+  assert.strictEqual(await page.locator('#list li.lost').count(), 0);
+
+  // 5) exportar JSON con el fuente
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
+  assert.strictEqual(dl.suggestedFilename(), 'ejemplo.revision.json');
+  const exported = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  assert.strictEqual(exported.tipoArchivo, 'markdown');
+  assert.ok(exported.comentarios[0].texto.includes('calcula con'));
+  assert.ok(exported.comentarios[0].fuente.includes('$Q = C i A$'));
+  assert.strictEqual(exported.comentarios[1].fuente, '$C$');
+
+  // 6) importar de nuevo: sin pérdida
+  if (mobile) await page.click('#btnPanel');
+  await page.click('#btnClear');
+  await page.waitForFunction(() => window.RevisorHTML.state.comments.length === 0);
+  if (mobile) await page.click('#btnClosePanel');
+  const tmp = path.join(require('os').tmpdir(), `rv-md-${name}.json`);
+  fs.writeFileSync(tmp, JSON.stringify(exported));
+  await page.setInputFiles('#jsonInput', tmp);
+  await page.waitForFunction(() => window.RevisorHTML.state.comments.length === 3);
+  frame = await frameOf(page);
+  await frame.waitForSelector('rv-pin');
+  st = await page.evaluate(() => window.RevisorHTML.state.comments.map(c => ({ fuente: c.fuente, lineas: c.lineas, ok: c._ok })));
+  st.forEach((c, i) => {
+    assert.strictEqual(c.fuente, exported.comentarios[i].fuente);
+    assert.deepStrictEqual(c.lineas, exported.comentarios[i].lineas);
+    assert.strictEqual(c.ok, true);
+  });
+
+  // 7) copiar para IA: texto visible + fuente con LaTeX
+  await page.click('#btnCopy');
+  await page.waitForFunction(() => navigator.clipboard.readText().then(t => t.startsWith('Lee')), null, { timeout: 5000 });
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(clip.startsWith('Lee estos comentarios de revisión sobre mi Markdown y dame tu opinión.'), clip.slice(0, 80));
+  assert.ok(clip.includes('Texto visible:\n> calcula con'), 'texto visible');
+  assert.ok(clip.includes('```markdown\ncalcula con $Q = C i A$, donde\n```'), 'fuente con LaTeX');
+  assert.ok(clip.includes('## 2. Pin en ecuación'));
+  assert.ok(clip.includes('Markdown fuente (líneas 11–13):\n```markdown\n$$\nQ = \\frac'), 'fuente de la ecuación en bloque');
+
+  // 8) enlace interno
+  await frame.evaluate(() => { document.body.style.paddingBottom = '2000px'; window.scrollTo(0, 0); });
+  await frame.click('a[href="#pendientes"]');
+  let top = Infinity;
+  for (let i = 0; i < 50 && top >= 60; i++) {
+    await page.waitForTimeout(100);
+    top = await frame.evaluate(() => document.getElementById('pendientes').getBoundingClientRect().top);
+  }
+  assert.ok(top < 60, 'el enlace lleva a #pendientes (top=' + top + ')');
+  assert.strictEqual(frame.url(), 'about:srcdoc');
+
+  if (SHOTS) {
+    if (mobile) await page.click('#btnPanel');
+    await page.click('#list li:nth-child(2) .text');
+    if (mobile) { await page.click('#btnPanel'); await page.waitForTimeout(400); }
+    await page.screenshot({ path: `${SHOTS}/${name}-md-2-panel.png` });
+  }
+  assert.deepStrictEqual(errors, [], 'sin errores');
+  return clip;
+}
+
 let BASE;
 (async () => {
   const srv = await serve();
@@ -148,7 +292,11 @@ let BASE;
     console.log('PC: OK');
     await run('movil', { ...devices['Pixel 7'] }, true);
     console.log('Celular: OK');
-    if (SHOTS) fs.writeFileSync(`${SHOTS}/copiado.md`, clip);
+    const clipMd = await runMd('pc', { viewport: { width: 1280, height: 800 } }, false);
+    console.log('Markdown PC: OK');
+    await runMd('movil', { ...devices['Pixel 7'] }, true);
+    console.log('Markdown celular: OK');
+    if (SHOTS) { fs.writeFileSync(`${SHOTS}/copiado.md`, clip); fs.writeFileSync(`${SHOTS}/copiado-md.md`, clipMd); }
   } catch (e) {
     console.error(e); process.exitCode = 1;
   } finally { srv.close(); }

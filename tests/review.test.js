@@ -49,4 +49,30 @@ assert.ok(md.includes('## 2. Pin en elemento'));
 assert.ok(md.includes('- Comentario: Agregar foto'));
 assert.ok(md.includes('- Ubicación: `#menu > h2:nth-of-type(1)`'));
 
+// Markdown: fuente y líneas
+const mdDoc = { name: 'nota.md', hash: R.hash('x') };
+const mdComments = [
+  { id: 'm1', tipo: 'texto', texto: 'con Q=CiA', fuente: 'con $Q = C i A$', lineas: { desde: 3, hasta: 3 },
+    selector: 'body > div:nth-of-type(2) > p:nth-of-type(1)', anclaje: { inicio: 0, fin: 9 }, contexto: { antes: '', despues: '' },
+    comentario: 'Unidades', creado: '2026-12-08T00:00:00.000Z' },
+  { id: 'm2', tipo: 'pin', elemento: '<ecuación> "Q=CiA"', fuente: '$$\nQ = C i A\n$$', lineas: { desde: 5, hasta: 7 },
+    selector: '#ecuacion-2', anclaje: { x: 0, y: 0 }, contexto: { antes: '', despues: '' },
+    comentario: 'Revisar', creado: '2026-12-08T00:00:00.000Z' }
+];
+const mdJson = R.toJSON(mdDoc, mdComments);
+assert.strictEqual(mdJson.tipoArchivo, 'markdown');
+assert.strictEqual(json.tipoArchivo, 'html');
+assert.ok(!('fuente' in json.comentarios[0]), 'HTML sin fuente');
+assert.strictEqual(mdJson.comentarios[0].fuente, 'con $Q = C i A$');
+const mdBack = R.fromJSON(JSON.stringify(mdJson));
+assert.deepStrictEqual(mdBack.comments[1].lineas, { desde: 5, hasta: 7 });
+assert.strictEqual(mdBack.comments[1].fuente, '$$\nQ = C i A\n$$');
+const mdText = R.toMarkdown(mdDoc, mdComments);
+assert.ok(mdText.startsWith('Lee estos comentarios de revisión sobre mi Markdown'));
+assert.ok(mdText.includes('Texto visible:\n> con Q=CiA\n\nMarkdown fuente (línea 3):\n```markdown\ncon $Q = C i A$\n```'));
+assert.ok(mdText.includes('## 2. Pin en ecuación'));
+assert.ok(mdText.includes('(líneas 5–7)'));
+// cerca más larga si el fuente trae ```
+assert.ok(R.toMarkdown(mdDoc, [{ ...mdComments[0], fuente: '```js\nx\n```' }]).includes('````markdown\n```js'));
+
 console.log('review.test.js: OK');

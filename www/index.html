@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>RevisorHTML</title>
-  <meta name="description" content="Abre un archivo HTML, marca texto o elementos, coméntalos y envía la revisión a una IA.">
+  <meta name="description" content="Abre un archivo HTML o Markdown, marca texto o elementos, coméntalos y envía la revisión a una IA.">
   <meta name="theme-color" content="#1f3a5f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -16,26 +16,27 @@
     <div class="brand">Revisor<b>HTML</b></div>
     <div class="file-name" id="fileName" title=""></div>
     <nav class="actions">
-      <button id="btnOpen" class="btn" title="Abrir un archivo .html"><span class="ico">📂</span><span class="lbl">Abrir</span></button>
+      <button id="btnOpen" class="btn" title="Abrir un archivo .html o .md"><span class="ico">📂</span><span class="lbl">Abrir</span></button>
       <button id="btnPin" class="btn" aria-pressed="false" title="Modo pin: toca un elemento para dejar un pin"><span class="ico">📍</span><span class="lbl">Pin</span></button>
       <button id="btnCopy" class="btn primary" title="Copiar la revisión como texto para pegar en Claude u otra IA"><span class="ico">🤖</span><span class="lbl">Copiar para IA</span></button>
       <button id="btnExport" class="btn" title="Exportar la revisión a JSON"><span class="ico">💾</span><span class="lbl">Exportar JSON</span></button>
       <button id="btnImport" class="btn" title="Importar una revisión JSON"><span class="ico">📥</span><span class="lbl">Importar</span></button>
       <button id="btnPanel" class="btn" title="Mostrar comentarios"><span class="ico">💬</span><span class="lbl">Comentarios</span> <span class="count" id="count">0</span></button>
     </nav>
-    <input type="file" id="fileInput" accept=".html,.htm,text/html" hidden>
+    <input type="file" id="fileInput" accept=".html,.htm,.md,.markdown,text/html,text/markdown" hidden>
     <input type="file" id="jsonInput" accept=".json,application/json" hidden>
   </header>
 
   <main class="layout">
     <section class="viewer" id="viewer">
       <div class="empty" id="empty">
-        <h1>Revisa un archivo HTML</h1>
-        <p>Abre un archivo <code>.html</code>, selecciona texto para comentarlo o activa <b>📍 Pin</b> y toca un elemento.
+        <h1>Revisa un archivo HTML o Markdown</h1>
+        <p>Abre un archivo <code>.html</code> o <code>.md</code>, selecciona texto para comentarlo o activa <b>📍 Pin</b> y toca un elemento.
           Luego usa <b>🤖 Copiar para IA</b> y pega el resultado en Claude, ChatGPT u otra IA.</p>
         <div class="empty-actions">
-          <button class="btn primary big" id="btnOpen2">📂 Abrir archivo HTML</button>
-          <button class="btn big" id="btnSample">Probar con un ejemplo</button>
+          <button class="btn primary big" id="btnOpen2">📂 Abrir archivo</button>
+          <button class="btn big" id="btnSample">Ejemplo HTML</button>
+          <button class="btn big" id="btnSampleMd">Ejemplo Markdown</button>
         </div>
         <p class="hint">Los archivos no salen de tu dispositivo. La revisión se guarda en este navegador.</p>
       </div>
@@ -80,8 +81,12 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/vendor/capacitor.js"></script>
+  <script src="vendor/marked/marked.umd.js"></script>
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/hljs/highlight.min.js"></script>
   <script src="js/anchor.js"></script>
   <script src="js/review.js"></script>
+  <script src="js/markdown.js"></script>
   <script src="js/sample.js"></script>
   <script src="js/app.js"></script>
 </body>
