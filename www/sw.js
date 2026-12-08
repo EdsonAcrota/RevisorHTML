@@ -1,5 +1,5 @@
 /* Service worker: guarda la app para usarla sin internet. */
-var CACHE = 'revisorhtml-v3';
+var CACHE = 'revisorhtml-v4';
 var FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/vendor/capacitor.js', 'js/anchor.js', 'js/review.js', 'js/markdown.js', 'js/sample.js', 'js/app.js',
@@ -39,11 +39,13 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// red primero (para recibir actualizaciones) y caché si no hay conexión
+// red primero (para recibir actualizaciones) y caché si no hay conexión.
+// cache: 'no-cache' pide al servidor la versión vigente aunque el navegador tenga una copia reciente,
+// así una actualización se ve con una sola recarga.
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(function (res) {
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) {
       if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
       return res;
     }).catch(function () {
