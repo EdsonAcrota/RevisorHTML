@@ -1,7 +1,7 @@
 {
   "name": "RevisorHTML",
   "short_name": "RevisorHTML",
-  "description": "Abre archivos HTML, márcalos y coméntalos, y envía la revisión a una IA.",
+  "description": "Abre archivos HTML o Markdown, márcalos y coméntalos, y envía la revisión a una IA.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
@@ -14,6 +14,6 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "text/html": [".html", ".htm"] } }
+    { "action": "./", "accept": { "text/html": [".html", ".htm"], "text/markdown": [".md", ".markdown"] } }
   ]
 }
