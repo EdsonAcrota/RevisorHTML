@@ -162,6 +162,11 @@
     // las imágenes pueden cambiar el alto del documento
     Array.prototype.forEach.call(doc.images, function (img) { if (!img.complete) img.addEventListener('load', positionPins); });
 
+    // en .html: ecuaciones LaTeX (MathJax, Pandoc, Quarto…) dibujadas con KaTeX local
+    if (!state.md && window.RVHtmlMath) {
+      try { window.RVHtmlMath.render(doc, state.doc.html); } catch (err) { /* se deja el texto tal cual */ }
+    }
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(positionPins);
     applyPinModeClass();
     applyAnchors();
     if (scrollY) win.scrollTo(0, scrollY);
@@ -253,7 +258,7 @@
   /** Elemento que recibe el pin. En Markdown, una ecuación se marca completa. */
   function pinTarget(node) {
     var t = A.realElement(node);
-    if (state.md && t) { var m = MD.mathOf(t); if (m) return m; }
+    if (t) { var m = MD.mathOf(t); if (m) return m; }
     return t;
   }
 
@@ -299,6 +304,7 @@
     if (!r || !state.fdoc || !r.toString().trim()) { toast('Primero selecciona texto en el documento.'); return; }
     var d = A.describeRange(r);
     var src = state.md ? MD.sourceForRange(state.md, r) : null;
+    if (!state.md) { var tex = MD.texWithMath(r); if (tex) src = { fuente: tex }; }
     el.btnComment.hidden = true;
     editor('Comentar texto', '“' + A.squash(d.texto) + '”').then(function (text) {
       if (text === null) return;
@@ -306,7 +312,7 @@
         id: R.newId(), tipo: 'texto', texto: d.texto, selector: d.selector, anclaje: d.anclaje,
         contexto: d.contexto, comentario: text, creado: new Date().toISOString()
       };
-      if (src) { c.fuente = src.fuente; c.lineas = src.lineas; }
+      if (src) { c.fuente = src.fuente; if (src.lineas) c.lineas = src.lineas; }
       var range = A.findRange(state.fdoc, c);
       c._marks = range ? A.highlight(range, c.id) : [];
       c._ok = c._marks.length > 0;
@@ -321,8 +327,9 @@
 
   function addPin(target, x, y) {
     var d = A.describePin(target, x, y);
-    var src = state.md ? MD.sourceForElement(state.md, target) : null;
-    var isMath = !!(state.md && MD.mathOf(target) === target);
+    var isMath = MD.mathOf(target) === target;
+    var src = state.md ? MD.sourceForElement(state.md, target)
+      : (isMath ? { fuente: target.getAttribute('data-src') || '' } : null);
     if (isMath) d.elemento = d.elemento.replace(/^<[\w-]+>/, '<ecuación>');
     editor(isMath ? 'Comentar ecuación' : 'Comentar elemento', d.elemento).then(function (text) {
       if (text === null) return;
@@ -330,7 +337,7 @@
         id: R.newId(), tipo: 'pin', elemento: d.elemento, selector: d.selector, anclaje: d.anclaje,
         contexto: d.contexto, comentario: text, creado: new Date().toISOString()
       };
-      if (src) { c.fuente = src.fuente; c.lineas = src.lineas; }
+      if (src) { c.fuente = src.fuente; if (src.lineas) c.lineas = src.lineas; }
       c._el = A.query(state.fdoc, c.selector) || target;
       c._ok = true;
       makePin(c);

@@ -1,8 +1,8 @@
 /* Service worker: guarda la app para usarla sin internet. */
-var CACHE = 'revisorhtml-v4';
+var CACHE = 'revisorhtml-v5';
 var FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
-  'js/vendor/capacitor.js', 'js/anchor.js', 'js/review.js', 'js/markdown.js', 'js/sample.js', 'js/app.js',
+  'js/vendor/capacitor.js', 'js/anchor.js', 'js/review.js', 'js/markdown.js', 'js/htmlmath.js', 'js/sample.js', 'js/app.js',
   'css/markdown.css', 'vendor/marked/marked.umd.js', 'vendor/hljs/highlight.min.js', 'vendor/hljs/github.min.css',
   'vendor/katex/katex.min.js', 'vendor/katex/katex.min.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'
