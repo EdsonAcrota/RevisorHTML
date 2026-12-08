@@ -283,6 +283,68 @@ async function stepsMd(browser, name, contextOpts, mobile) {
   return clip;
 }
 
+// ---------- ecuaciones LaTeX en HTML ----------
+async function runHtmlMath(name, contextOpts) {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ ...contextOpts });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('dialog', d => d.accept());
+    await page.goto(BASE);
+    const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'mathjax.html'), 'utf8');
+    await page.evaluate(h => window.RevisorHTML.openDoc({ name: 'informe.html', html: h }), html);
+    let frame = await frameOf(page);
+    const info = await frame.evaluate(() => ({
+      n: document.querySelectorAll('.rv-math .katex').length,
+      display: document.querySelectorAll('.rv-math-display').length,
+      raw: /\\\(|\\\[|\$\$/.test(document.body.innerText.replace(/código con \\\(x\\\) que no se toca/, '')),
+      code: document.querySelector('pre code').textContent,
+      srcs: [...document.querySelectorAll('.rv-math')].map(e => e.getAttribute('data-src'))
+    }));
+    assert.strictEqual(info.n, 7, 'ecuaciones dibujadas: ' + JSON.stringify(info.srcs));
+    assert.strictEqual(info.display, 2, 'en bloque');
+    assert.strictEqual(info.raw, false, 'sin delimitadores visibles');
+    assert.strictEqual(info.code, 'código con \\(x\\) que no se toca', 'el código no se toca');
+    assert.deepStrictEqual(info.srcs, ['$\\kappa = 0.39$', '$h_0$', '\\(Q = C i A\\)', '\\(C\\)', '\\[Q = \\frac{C\\,i\\,A}{3.6}\\]', '$S_0 = 0.75\\%$', '$$t_c = 0.0195\\left(\\frac{L^3}{H}\\right)^{0.385}$$'].sort((a, b) => info.srcs.indexOf(a) - info.srcs.indexOf(b)));
+
+    // comentario de texto con ecuación y pin sobre una ecuación
+    await selectBetween(frame, '#p1', 'El caudal', 'con');
+    await page.waitForSelector('#btnComment:not([hidden])');
+    await page.click('#btnComment');
+    await page.fill('#editorText', 'Revisar');
+    await page.click('#editorOk');
+    await frame.waitForSelector('rv-mark');
+    await page.click('#btnPin');
+    await frame.click('.rv-math-display .katex-display');
+    assert.match(await page.textContent('#editorTitle'), /ecuación/);
+    await page.fill('#editorText', 'Factor 3.6');
+    await page.click('#editorOk');
+    await frame.waitForSelector('rv-pin');
+    await page.click('#btnPin');
+    const st = await page.evaluate(() => window.RevisorHTML.state.comments.map(c => ({ fuente: c.fuente, elemento: c.elemento })));
+    assert.strictEqual(st[0].fuente, 'El caudal es \\(Q = C i A\\), con');
+    assert.strictEqual(st[1].fuente, '\\[Q = \\frac{C\\,i\\,A}{3.6}\\]');
+    assert.ok(st[1].elemento.startsWith('<ecuación>'));
+
+    // recargar: siguen ubicados
+    await page.reload();
+    frame = await frameOf(page);
+    await frame.waitForSelector('rv-pin');
+    assert.strictEqual(await page.locator('#list li.lost').count(), 0, 'ubicados tras recargar');
+
+    await page.click('#btnCopy');
+    await page.waitForFunction(() => navigator.clipboard.readText().then(t => t.startsWith('Lee')), null, { timeout: 5000 });
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(clip.startsWith('Lee estos comentarios de revisión sobre mi HTML'), clip.slice(0, 60));
+    assert.ok(clip.includes('```latex\n\\[Q = \\frac{C\\,i\\,A}{3.6}\\]\n```'), 'LaTeX en el texto copiado');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-html-math.png` });
+    assert.deepStrictEqual(errors, [], 'sin errores');
+  } finally { await browser.close(); }
+}
+
 let BASE;
 (async () => {
   const srv = await serve();
@@ -296,6 +358,10 @@ let BASE;
     console.log('Markdown PC: OK');
     await runMd('movil', { ...devices['Pixel 7'] }, true);
     console.log('Markdown celular: OK');
+    await runHtmlMath('pc', { viewport: { width: 1280, height: 800 } });
+    console.log('HTML con ecuaciones PC: OK');
+    await runHtmlMath('movil', { ...devices['Pixel 7'] });
+    console.log('HTML con ecuaciones celular: OK');
     if (SHOTS) { fs.writeFileSync(`${SHOTS}/copiado.md`, clip); fs.writeFileSync(`${SHOTS}/copiado-md.md`, clipMd); }
   } catch (e) {
     console.error(e); process.exitCode = 1;

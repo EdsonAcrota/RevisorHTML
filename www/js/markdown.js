@@ -436,6 +436,12 @@
   global.RVMarkdown = {
     isMarkdownName: isMarkdownName, render: render, mathOf: mathOf,
     sourceForRange: sourceForRange, sourceForElement: sourceForElement,
-    locate: locate, parseYaml: parseYaml
+    locate: locate, parseYaml: parseYaml,
+    /** Texto del rango con cada ecuación escrita en su LaTeX original (para HTML). null si no hay ecuaciones. */
+    texWithMath: function (range) {
+      var segs = segments(range);
+      if (!segs.some(function (x) { return x.math; })) return null;
+      return segs.map(function (x) { return x.math || x.text; }).join('').trim();
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

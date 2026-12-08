@@ -28,6 +28,7 @@ La revisión se guarda sola en el navegador, por nombre de archivo. Si recargas 
 Notas:
 - El HTML se muestra en un visor aislado: sus scripts no se ejecutan y los enlaces están desactivados.
 - Las imágenes o CSS con rutas relativas (archivos aparte) no se cargan, porque solo se abre el `.html`.
+- Ecuaciones LaTeX en HTML: como los scripts del archivo no se ejecutan (MathJax, KaTeX de internet), la app dibuja las ecuaciones con su copia local de KaTeX, sin internet. Reconoce `\(...\)`, `\[...\]`, `$$...$$`, `$...$` (solo si el archivo usa MathJax o KaTeX), `<script type="math/tex">` y MathML con LaTeX guardado. Sirve para HTML exportado con `pandoc --mathjax`, Quarto o Jupyter. (El HTML de `pandoc` sin `--mathjax` ya no trae el LaTeX y no se puede recuperar.) El pin sobre una ecuación la marca completa y el comentario guarda su LaTeX.
 - Si el HTML cambia, las marcas de texto se vuelven a ubicar buscando el fragmento; las que no se encuentren aparecen como "⚠ no ubicado".
 
 ## Formato JSON

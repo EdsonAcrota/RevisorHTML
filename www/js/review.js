@@ -154,8 +154,13 @@
       }
       if (c.fuente != null) {
         out.push('');
-        out.push('Markdown fuente' + (c.lineas ? ' (' + lineText(c.lineas) + ')' : '') + ':');
-        out.push(fence(c.fuente, 'markdown'));
+        if (md) {
+          out.push('Markdown fuente' + (c.lineas ? ' (' + lineText(c.lineas) + ')' : '') + ':');
+          out.push(fence(c.fuente, 'markdown'));
+        } else {
+          out.push('Con LaTeX:');
+          out.push(fence(c.fuente, 'latex'));
+        }
       }
       out.push('');
       if (c.lineas) out.push('- Ubicación: ' + lineText(c.lineas) + ' (selector `' + c.selector + '`)');
