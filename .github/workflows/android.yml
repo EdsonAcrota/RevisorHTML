@@ -24,6 +24,8 @@ jobs:
   apk:
     name: Compilar APK debug
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -57,11 +59,26 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Renombrar APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk RevisorHTML-debug.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk RevisorHTML.apk
 
       - name: Publicar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: RevisorHTML-apk
-          path: RevisorHTML-debug.apk
+          path: RevisorHTML.apk
           if-no-files-found: error
+
+      # Publica el APK en Releases para descargarlo directo desde el celular:
+      # https://github.com/<dueño>/<repo>/releases/latest/download/RevisorHTML.apk
+      - name: Publicar APK en Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: RevisorHTML APK ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: RevisorHTML.apk
+          body: |
+            APK de prueba compilado desde `${{ github.ref_name }}` (${{ github.sha }}).
+            Descárgalo en el celular, ábrelo y permite instalar apps de origen desconocido.

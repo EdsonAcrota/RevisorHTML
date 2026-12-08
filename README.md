@@ -45,12 +45,15 @@ Notas:
 
 ## APK para Android
 
-Cada push compila un APK de prueba (debug) con GitHub Actions:
+Cada push compila un APK de prueba (debug) con GitHub Actions y lo publica en **Releases**.
 
-1. En GitHub ve a **Actions → APK Android** y abre la última ejecución en verde.
-2. Al final, en **Artifacts**, descarga `RevisorHTML-apk` (es un `.zip`) y descomprímelo: dentro está `RevisorHTML-debug.apk`.
-3. Pásalo al celular y ábrelo. Android pedirá permitir "instalar apps desconocidas" para el navegador o el gestor de archivos; acéptalo.
-4. En la app, "📂 Abrir" usa el selector de archivos de Android, "💾 Exportar JSON" abre el menú de compartir (Guardar en Drive, Archivos, WhatsApp…) y "🤖 Copiar para IA" copia al portapapeles.
+1. En el celular, con tu sesión de GitHub iniciada en el navegador, abre
+   <https://github.com/EdsonAcrota/RevisorHTML/releases/latest/download/RevisorHTML.apk>
+   (o entra a **Releases** y toca `RevisorHTML.apk`).
+2. Abre el archivo descargado. Android pedirá permitir "instalar apps desconocidas" para el navegador; acéptalo y vuelve atrás para instalar.
+3. En la app, "📂 Abrir" usa el selector de archivos de Android, "💾 Exportar JSON" abre el menú de compartir (Guardar en Drive, Archivos, WhatsApp…) y "🤖 Copiar para IA" copia al portapapeles.
+
+También queda como artefacto `RevisorHTML-apk` (un `.zip`) en cada ejecución de **Actions → APK Android**.
 
 Compilarlo en tu PC (requiere Node 24, JDK 21 y Android SDK):
 
