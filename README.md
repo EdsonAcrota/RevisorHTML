@@ -19,6 +19,8 @@ Funciona en PC y celular, sin servidor y sin cuentas: los archivos no salen de t
 - Las ecuaciones LaTeX se dibujan con KaTeX: en línea con `$...$` o `\(...\)`, en bloque con `$$...$$`, `\[...\]` o un bloque ` ```math `. Funciona sin internet.
 - Con **📍 Pin** sobre una ecuación, el pin marca la ecuación completa.
 - Cada comentario guarda también el **Markdown fuente** del fragmento (con el LaTeX original, por ejemplo `$Q = C i A$`) y sus líneas en el archivo. Aparece en el panel, en el JSON (`fuente`, `lineas`) y en "Copiar para IA".
+- Entiende lo más usado de Pandoc / Quarto: la cabecera YAML (`title`, `subtitle`, `author`, `date`, `lang`) se muestra como portada, los bloques `::: {.clase}` como recuadros (`.pendiente` en amarillo), los atributos `{#id .clase}` en encabezados e imágenes, las leyendas `: Tabla…` y las figuras con leyenda. `\newpage` y similares se ignoran.
+- Las imágenes con ruta relativa (por ejemplo `../figuras/x.png`) no se ven, porque solo se abre el `.md`.
 - "Ejemplo Markdown" abre `ejemplos/ejemplo.md`.
 
 La revisión se guarda sola en el navegador, por nombre de archivo. Si recargas la página, el último archivo y sus comentarios siguen ahí.

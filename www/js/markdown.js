@@ -53,10 +53,162 @@
       if ((m = /^\\\[([\s\S]+?)\\\]/.exec(src))) return { type: 'rvInlineMath', raw: m[0], text: m[1].trim(), display: true };
       if ((m = /^\\\(([\s\S]+?)\\\)/.exec(src))) return { type: 'rvInlineMath', raw: m[0], text: m[1].trim(), display: false };
       // $...$: sin espacio junto a los $ y sin un número justo después (evita "$5 y $10")
-      if ((m = /^\$(?![\s$])((?:\\.|[^\\\n$])+?)(?<!\s)\$(?!\d)/.exec(src))) return { type: 'rvInlineMath', raw: m[0], text: m[1], display: false };
+      if ((m = /^\$(?![\s$])((?:\\.|[^\\\n$]|\n(?![ \t]*\n))+?)(?<!\s)\$(?!\d)/.exec(src))) return { type: 'rvInlineMath', raw: m[0], text: m[1], display: false };
     },
     renderer: function (t) { return renderMath(t.raw, t.text, t.display, false); }
   };
+
+  // ---------------- extensiones estilo Pandoc / Quarto ----------------
+  /** Atributos {#id .clase clave=valor} o una palabra suelta (clase). */
+  function parseAttrs(str) {
+    var a = { id: '', classes: [], kv: {} };
+    str = String(str || '').trim().replace(/^\{|\}$/g, '').trim();
+    var re = /([#.])([^\s#.=]+)|([\w-]+)=("[^"]*"|'[^']*'|\S+)|(\S+)/g, m;
+    while ((m = re.exec(str))) {
+      if (m[1] === '#') a.id = m[2];
+      else if (m[1] === '.') a.classes.push(m[2]);
+      else if (m[3]) a.kv[m[3]] = m[4].replace(/^["']|["']$/g, '');
+      else if (m[5] && m[5] !== '-') a.classes.push(m[5]);
+    }
+    return a;
+  }
+
+  function looksLikeAttrs(s) { return /^\s*(?:[#.][^\s]|[\w-]+=|-\s*$)/.test(s); }
+
+  function attrsHtml(a, extra) {
+    var cls = (extra ? [extra] : []).concat(a.classes);
+    var out = '';
+    if (a.id) out += ' id="' + esc(a.id) + '"';
+    if (cls.length) out += ' class="' + esc(cls.join(' ')) + '"';
+    var style = [];
+    if (a.kv.width) style.push('width:' + (/^\d+(\.\d+)?$/.test(a.kv.width) ? a.kv.width + 'px' : a.kv.width));
+    if (a.kv.height) style.push('height:' + (/^\d+(\.\d+)?$/.test(a.kv.height) ? a.kv.height + 'px' : a.kv.height));
+    if (style.length) out += ' style="' + esc(style.join(';')) + '"';
+    return out;
+  }
+
+  // ::: {.clase} ... :::   (se pueden anidar)
+  var fencedDiv = {
+    name: 'rvDiv',
+    level: 'block',
+    start: function (src) { var m = src.match(/^ {0,3}:{3,}/m); return m ? m.index : undefined; },
+    tokenizer: function (src) {
+      var open = /^ {0,3}(:{3,})[ \t]*(\{[^}\n]*\}|[^\s{}:][^\n{}:]*?)[ \t]*:*[ \t]*(?:\n|$)/.exec(src);
+      if (!open) return;
+      var lines = src.slice(open[0].length).split('\n'), depth = 1, inner = [], used = open[0].length, i;
+      for (i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        used += l.length + (i < lines.length - 1 ? 1 : 0);
+        if (/^ {0,3}:{3,}[ \t]*$/.test(l)) { if (--depth === 0) break; }
+        else if (/^ {0,3}:{3,}[ \t]*\S/.test(l)) depth++;
+        inner.push(l);
+      }
+      var raw = src.slice(0, used);
+      var m = /^\n*/.exec(src.slice(used));
+      raw += m[0];
+      var token = { type: 'rvDiv', raw: raw, attrs: parseAttrs(open[2]), tokens: [] };
+      this.lexer.blockTokens(inner.join('\n'), token.tokens);
+      return token;
+    },
+    renderer: function (t) { return '<div' + attrsHtml(t.attrs, 'md-div') + '>\n' + this.parser.parse(t.tokens) + '</div>\n'; }
+  };
+
+  // ": Leyenda" de una tabla
+  var caption = {
+    name: 'rvCaption',
+    level: 'block',
+    start: function (src) { var m = src.match(/^ {0,3}:[ \t]/m); return m ? m.index : undefined; },
+    tokenizer: function (src) {
+      var m = /^ {0,3}:[ \t]+([^\n]+(?:\n(?![ \t]*\n)(?! {0,3}[|:#>`-])[^\n]+)*)(?:\n+|$)/.exec(src);
+      if (!m) return;
+      return { type: 'rvCaption', raw: m[0], tokens: this.lexer.inlineTokens(m[1].trim()) };
+    },
+    renderer: function (t) { return '<p class="md-caption">' + this.parser.parseInline(t.tokens) + '</p>\n'; }
+  };
+
+  // órdenes de LaTeX que en HTML no muestran nada (\newpage, \clearpage…)
+  var rawTex = {
+    name: 'rvRawTex',
+    level: 'block',
+    start: function (src) { var m = src.match(/^ {0,3}\\(?:newpage|clearpage|pagebreak|tableofcontents|noindent|vspace|vfill|bigskip|medskip|smallskip)/m); return m ? m.index : undefined; },
+    tokenizer: function (src) {
+      var m = /^ {0,3}\\(?:newpage|clearpage|pagebreak|tableofcontents|noindent|vfill|bigskip|medskip|smallskip|vspace\*?\{[^}\n]*\})[ \t]*(?:\n+|$)/.exec(src);
+      if (m) return { type: 'rvRawTex', raw: m[0] };
+    },
+    renderer: function () { return ''; }
+  };
+
+  /** Atributos en imágenes ![..](..){.clase width=50%} y figuras con leyenda. */
+  function postProcess(html) {
+    html = html.replace(/(<img\b[^>]*?)(\s*\/?)>\{([^{}\n]*)\}/g, function (all, img, slash, attrs) {
+      if (!looksLikeAttrs(attrs)) return all;
+      return img + attrsHtml(parseAttrs(attrs)) + slash + '>';
+    });
+    // párrafo con solo una imagen = figura con su texto alternativo como leyenda
+    return html.replace(/^<p>(<img\b[^>]*\balt="([^"]+)"[^>]*>)<\/p>\n?$/, '<figure>$1<figcaption>$2</figcaption></figure>\n');
+  }
+
+  // ---------------- cabecera YAML ----------------
+  function unquote(v) {
+    v = v.trim();
+    if (/^".*"$/s.test(v)) {
+      return v.slice(1, -1).replace(/[ \t]*\n[ \t]*\n[ \t]*/g, '\u0000').replace(/\s*\n\s*/g, ' ')
+        .replace(/\\"/g, '"').replace(/\u0000/g, '\n');
+    }
+    if (/^'.*'$/s.test(v)) return v.slice(1, -1).replace(/''/g, "'").replace(/\s*\n\s*/g, ' ');
+    return v;
+  }
+
+  /** Lee el YAML simple de la cabecera: clave: valor, textos entre comillas, | y listas. */
+  function parseYaml(text) {
+    var out = {}, lines = text.split('\n'), i = 0;
+    while (i < lines.length) {
+      var m = /^([A-Za-z_][\w-]*)[ \t]*:[ \t]*(.*)$/.exec(lines[i]);
+      i++;
+      if (!m) continue;
+      var key = m[1], v = m[2];
+      if (/^[|>][+-]?\s*$/.test(v)) {
+        var block = [];
+        while (i < lines.length && (/^\s/.test(lines[i]) || lines[i] === '')) block.push(lines[i++].replace(/^\s{1,4}/, ''));
+        out[key] = v.charAt(0) === '|' ? block.join('\n').trim() : block.join(' ').replace(/\s+/g, ' ').trim();
+      } else if (/^["']/.test(v) && !new RegExp('^' + v.charAt(0) + '[\\s\\S]*' + v.charAt(0) + '\\s*$').test(v.length > 1 ? v : '')) {
+        var q = v.charAt(0), acc = [v];
+        while (i < lines.length) { var l = lines[i++]; acc.push(l); if (new RegExp('(^|[^\\\\])' + q + '\\s*$').test(l)) break; }
+        out[key] = unquote(acc.join('\n'));
+      } else if (v === '') {
+        var items = [];
+        while (i < lines.length && /^\s+(-\s+)?\S/.test(lines[i])) {
+          var it = lines[i++].replace(/^\s+(-\s+)?/, '');
+          var nm = /^name:\s*(.*)$/.exec(it);
+          if (/^- /.test(lines[i - 1].trim()) || !items.length || nm) items.push(unquote(nm ? nm[1] : it));
+        }
+        out[key] = items.filter(function (x) { return !/^[\w-]+:\s/.test(x); }).join('\n');
+      } else out[key] = unquote(v);
+    }
+    return out;
+  }
+
+  function frontMatter(source) {
+    var m = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(source);
+    if (!m) return null;
+    var meta = parseYaml(m[1]);
+    var end = m[0].length;
+    while (source.charAt(end) === '\n') end++;
+    return { meta: meta, raw: m[0], end: end };
+  }
+
+  function titleBlock(meta, md) {
+    function inl(v) {
+      return String(v).split('\n').map(function (l) { return md.parseInline(l.trim()); }).join('<br>');
+    }
+    var h = '';
+    if (meta.title) h += '<h1 class="md-title">' + inl(meta.title) + '</h1>';
+    if (meta.subtitle) h += '<p class="md-subtitle">' + inl(meta.subtitle) + '</p>';
+    if (meta.author) h += '<p class="md-author">' + inl(meta.author) + '</p>';
+    if (meta.date) h += '<p class="md-date">' + inl(meta.date) + '</p>';
+    if (meta.abstract) h += '<div class="md-abstract"><b>Resumen.</b> ' + inl(meta.abstract) + '</div>';
+    return h ? '<header class="md-titulo">' + h + '</header>' : '';
+  }
 
   // ---------------- encabezados y código ----------------
   function makeSlugger() {
@@ -76,11 +228,20 @@
   function makeParser(slug) {
     var md = new global.marked.Marked({ gfm: true });
     md.use({
-      extensions: [blockMath, inlineMath],
+      extensions: [blockMath, fencedDiv, caption, rawTex, inlineMath],
       renderer: {
         heading: function (t) {
           var inner = this.parser.parseInline(t.tokens);
-          return '<h' + t.depth + ' id="' + esc(slug(t.text)) + '">' + inner + '</h' + t.depth + '>\n';
+          var text = t.text, attrs = null;
+          var am = /\s*\{([^{}]*)\}\s*$/.exec(text);
+          if (am && looksLikeAttrs(am[1])) {
+            attrs = parseAttrs(am[1]);
+            text = text.slice(0, am.index);
+            inner = inner.replace(/\s*\{[^{}]*\}\s*$/, '');
+          }
+          attrs = attrs || parseAttrs('');
+          if (!attrs.id) attrs.id = slug(text);
+          return '<h' + t.depth + attrsHtml(attrs) + '>' + inner + '</h' + t.depth + '>\n';
         },
         code: function (t) {
           var lang = ((t.lang || '').match(/^\S*/) || [''])[0].toLowerCase();
@@ -106,8 +267,18 @@
     source = String(source || '').replace(/\r\n?/g, '\n');
     mathCount = 0;
     var md = makeParser(makeSlugger());
-    var tokens = md.lexer(source);
-    var blocks = [], parts = [], pos = 0;
+    var fm = frontMatter(source);
+    var blocks = [], parts = [], pos = 0, lang = 'es';
+    if (fm) {
+      var head = titleBlock(fm.meta, md);
+      if (head) {
+        blocks.push({ inicio: 0, fin: fm.raw.replace(/\s+$/, '').length });
+        parts.push('<div class="md-block" data-md="0">' + head + '</div>');
+      }
+      if (fm.meta.lang) lang = fm.meta.lang;
+      pos = fm.end;
+    }
+    var tokens = md.lexer(source.slice(pos));
     tokens.forEach(function (t) {
       var raw = t.raw || '';
       var at = source.indexOf(raw, pos);
@@ -115,13 +286,23 @@
       pos = at + raw.length;
       if (t.type === 'space' || t.type === 'def') return;
       var list = [t]; list.links = tokens.links;
+      // leyenda ": Tabla…" pegada a la tabla (sin línea en blanco): marked la toma como una fila más
+      var extra = '';
+      if (t.type === 'table' && t.rows.length) {
+        var lastRow = t.rows[t.rows.length - 1];
+        var first = lastRow[0] && lastRow[0].text || '';
+        if (/^:\s/.test(first) && lastRow.slice(1).every(function (c) { return !c.text.trim(); })) {
+          t.rows.pop();
+          extra = '<p class="md-caption">' + md.parseInline(first.replace(/^:\s+/, '')) + '</p>\n';
+        }
+      }
       var i = blocks.length;
       blocks.push({ inicio: at, fin: at + raw.replace(/\s+$/, '').length });
-      parts.push('<div class="md-block" data-md="' + i + '">' + md.parser(list) + '</div>');
+      parts.push('<div class="md-block" data-md="' + i + '">' + postProcess(md.parser(list)) + extra + '</div>');
     });
-    var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">' +
+    var html = '<!DOCTYPE html><html lang="' + esc(lang) + '"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>' + esc(name || 'Markdown') + '</title>' +
+      '<title>' + esc(fm && fm.meta.title || name || 'Markdown') + '</title>' +
       '<link rel="stylesheet" href="vendor/katex/katex.min.css">' +
       '<link rel="stylesheet" href="vendor/hljs/github.min.css">' +
       '<link rel="stylesheet" href="css/markdown.css">' +
@@ -255,6 +436,6 @@
   global.RVMarkdown = {
     isMarkdownName: isMarkdownName, render: render, mathOf: mathOf,
     sourceForRange: sourceForRange, sourceForElement: sourceForElement,
-    locate: locate
+    locate: locate, parseYaml: parseYaml
   };
 })(typeof window !== 'undefined' ? window : globalThis);

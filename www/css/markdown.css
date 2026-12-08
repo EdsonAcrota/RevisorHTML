@@ -31,6 +31,26 @@ body.markdown-body {
 .markdown-body th { font-weight: 600; background: #f6f8fa; }
 .markdown-body tr:nth-child(2n) td { background: #f6f8fa; }
 
+/* cabecera (YAML), bloques ::: y leyendas (estilo Pandoc / Quarto) */
+.markdown-body .md-titulo { margin: 8px 0 28px; padding-bottom: 18px; text-align: center; border-bottom: 1px solid #d1d9e0; }
+.markdown-body .md-titulo .md-title { margin: 0 0 .4em; padding: 0; border: 0; font-size: 1.9em; }
+.markdown-body .md-subtitle { margin: 0 0 .8em; font-size: 1.15em; color: #3d444d; }
+.markdown-body .md-author { margin: 0 0 .3em; font-weight: 600; }
+.markdown-body .md-date { margin: 0; color: #59636e; font-size: .95em; }
+.markdown-body .md-abstract { margin: 1em 0 0; text-align: left; font-size: .95em; }
+.markdown-body .md-div { margin: 0 0 16px; padding: 10px 14px; border-left: 4px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; }
+.markdown-body .md-div > :last-child { margin-bottom: 0; }
+.markdown-body .md-div.pendiente, .markdown-body .md-div.callout-warning, .markdown-body .md-div.warning {
+  background: #fff8c5; border-color: #d4a72c;
+}
+.markdown-body .md-div.callout-note, .markdown-body .md-div.note { background: #ddf4ff; border-color: #54aeff; }
+.markdown-body .md-div.callout-important, .markdown-body .md-div.important { background: #ffebe9; border-color: #ff8182; }
+.markdown-body .md-div.callout-tip, .markdown-body .md-div.tip { background: #dafbe1; border-color: #4ac26b; }
+.markdown-body figure { margin: 0 0 16px; text-align: center; }
+.markdown-body figure img { display: inline-block; }
+.markdown-body figcaption, .markdown-body .md-caption { margin: 6px 0 16px; text-align: center; font-size: .9em; color: #59636e; font-style: italic; }
+.markdown-body table + .md-caption { margin-top: -8px; }
+
 /* ecuaciones */
 .markdown-body .rv-math-display { display: block; }
 .markdown-body .katex-display { margin: .8em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }

@@ -5,7 +5,7 @@
   "description": "Revisa archivos HTML: marca texto o elementos, coméntalos y exporta la revisión para una IA.",
   "scripts": {
     "start": "npx --yes http-server www -p 8080 -c-1",
-    "test": "node tests/review.test.js && node tests/e2e.test.js",
+    "test": "node tests/review.test.js && node tests/markdown.test.js && node tests/e2e.test.js",
     "android:add": "npx cap add android",
     "android:sync": "npx cap sync android",
     "android:icons": "npx --yes @capacitor/assets@4 generate --android --assetPath assets"
